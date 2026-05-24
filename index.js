@@ -56,34 +56,85 @@ async function GetWeather(location) {
 
 async function chatting() {
 
-    const UserPrompt = readlineSync.question("How I Can Help you --> ");
+   while(true){
+     const UserPrompt = readlineSync.question("How I Can Help you --> ");
+     if(UserPrompt==="exit"){
+        console.log("Goodbye 👋");
+        break;
+     }
 
     const prompt = `
-You are an AI weather assistant.
+You are an AI assistant.
+
+You have 2 tools:
+
+1. GetWeather(location,date)
+2. GetNews(country,topic)
 
 Rules:
 1. Respond ONLY in JSON.
-2. Extract city and date from user query.
-3. If user asks current weather, use "today".
-4. Future date format should be yyyy-mm-dd.
+2. Detect whether user wants:
+   - weather
+   - news
+   - normal chat
+3. Extract city and date from user query.
+4. If user asks current weather, use "today".
+5. Future date format should be yyyy-mm-dd.
+6. Use JavaScript Date.now() logic for future date understanding.
+7. Do NOT predict dates randomly.
+8. For news detect:
+   - country
+   - category/topic
+9. Valid news categories:
+   - business
+   - technology
+   - sports
+   - health
+   - science
+   - entertainment
+   - nation
+   - world
+   - general
 
-If weather info is needed:
+If weather info is needed respond like:
 
 {
-  "weather_details_needed": true,
-  "location": [
+  "action":"weather",
+  "location":[
     {
-      "city": "mumbai",
-      "date": "today"
+      "city":"mumbai",
+      "date":"today"
     }
   ]
 }
 
-After weather data is provided to you, respond like this:
+If news info is needed respond like:
 
 {
-  "weather_details_needed": false,
-  "weather_report": "Bhai Mumbai ka weather mast hai..."
+  "action":"news",
+  "country":"in",
+  "topic":"business"
+}
+
+If no tool is needed respond like:
+
+{
+  "action":"chat",
+  "response":"Normal AI response"
+}
+
+After weather data is provided respond like:
+
+{
+  "action":"final",
+  "response":"Mumbai ka weather abhi cloudy hai..."
+}
+
+After news data is provided respond like:
+
+{
+  "action":"final",
+  "response":"India business news summary..."
 }
 
 User Query: ${UserPrompt}
@@ -110,15 +161,16 @@ User Query: ${UserPrompt}
         // Convert string -> object
         res = JSON.parse(res);
 
-        // Final weather report
-        if (res.weather_details_needed === false) {
-
-            console.log("\n");
-            console.log(res.weather_report);
-            break;
+        // Final response
+        if(res.action==="final"){
+        console.log("\n");
+        console.log(res.response);
+        break;
         }
+       
 
         // Fetch weather
+        if(res.action==="weather"){
         let data = await GetWeather(res.location);
 
         data = JSON.stringify(data);
@@ -128,8 +180,36 @@ User Query: ${UserPrompt}
             role: "user",
             parts: [{ text: data }]
         });
+        }
+
+        else if(res.action==="news"){
+            let data= await Getnews({
+                country:res.country,
+                topic:res.topic
+            });
+
+            data=JSON.stringify(data);
+            //Send news data to Ai model
+
+            history.push({
+                role:"user",
+                parts:[{text:data}]
+            });
+        }
+
+        else if(res.action==="chat"){
+            console.log("\n");
+            console.log(res.response);
+        }
     }
+   }
 }
 
 chatting();
 
+//Track News
+async function Getnews(info){
+    const data=await fetch(`https://gnews.io/api/v4/top-headlines?country=${info.country}&category=${info.topic}&lang=en&apikey=e24f99c80d977910c5afbd4154d00f5c`);
+    const result=await data.json();
+    return result;
+}
